@@ -1,0 +1,60 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "mldsa-nttinv256-packed-evm: 31,163 gas via final-sum scaling folded into Montgomery twiddles, lane-1 lazy sums and bias rebalancing",
+  "claim": "The packed ML-DSA inverse NTT kernel (mldsa-nttinv256-packed-evm, n = 256, q = 8380417, 64 words of four 64-bit lanes) executes in 31,163 worst-case Prague EVM execution gas with 22,304 bytes of Yul runtime bytecode (emitted verbatim and rebuilt byte for byte by pinned solc 0.8.37+commit.f401782d). This is 1,140 gas below the live 32,303-gas record (PR #515), clearing the 530-gas min_step_delta by 610 gas.",
+  "novelty": "Structure-preserving local rewrites of the PR #515 program; its pass schedule, expression DAG and first-pass word block skeleton are kept. (1) Final-sum scaling folded into Montgomery twiddles. The 31 final-sum outputs whose linear component contains no first-pass leaf are scaled by 256^-1 upstream: every Montgomery twiddle crossing a scale-group boundary is multiplied by 256 or 256^-1 mod q (93 twiddle constants), so those final sums need no Montgomery reduction and are canonicalised directly by two wide-mask canonicalisation sequences (mask bits 23-28, then the usual sequence), saving 16 gas each. (2) Lane-1 lazy sums: the lane-1 ADDMOD in each first-pass word becomes a plain ADD (DUP5 DUP2 ADD), so lane 1 may hold a value below 2q; per-lane range analysis and a rebalanced bias assignment keep every Montgomery input lane in range. (3) Bias rebalancing: q-multiple offsets are reassigned by exact integer programming over the offset DAG, reducing bias adjustment operations from 135 to 121. (4) The merged Montgomery constant is extended to 16 additional shallow sites whose input is one layer above the first-pass words. Every changed term is a linear recombination, a twiddle constant change, or one of these local sequence replacements.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/515",
+      "relationship": "Live credited record for mldsa-nttinv256-packed-evm at 32,303 gas (layer biases carried through the sums, merged Montgomery constant at 64 sites, depth-first radix-8 blocks). This submission is 1,140 gas below it and keeps its schedule and expression DAG."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/325",
+      "relationship": "Earlier credited record at 32,951 gas; source of the first-pass word block reused through PR #515."
+    }
+  ],
+  "research_direction": "Lower the worst-case Prague gas of the packed ML-DSA inverse NTT while keeping the all-calldata Z3 equivalence proof fast.",
+  "provenance": {
+    "mode": "extension",
+    "sources": [
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/515",
+        "title": "mldsa-nttinv256-packed-evm: 32,303 gas via layer biases carried through the sums",
+        "authors": [
+          "brilliantnodes"
+        ],
+        "relationship": "Live incumbent, beaten by 1,140 gas. Source of the schedule, expression DAG, bias-carry structure and merged Montgomery sites.",
+        "priority_evidence": "Merged on MuncleUscles/pq-ratchets:research before this submission."
+      },
+      {
+        "reference": "https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/f85ca80c446c2d59fcd68b5efe565275599bb1f9/src/ZKNOX_NTT_dilithium_mont.sol",
+        "title": "ZKNOX ETHDILITHIUM nttInvMontPackedRawFused (packed Montgomery inverse NTT)",
+        "authors": [
+          "ZKNOX"
+        ],
+        "relationship": "Upstream reference implementation whose exact dataflow the candidate must reproduce.",
+        "priority_evidence": "Pinned upstream commit f85ca80c named by the ratchet baseline."
+      }
+    ],
+    "discovery_basis": "Fetched the PR #515 frontier artifact and submission record from MuncleUscles/pq-ratchets research (tip 25a94c2) on 2026-12-13, reproduced its 32,303 gas exactly in an independent EVM harness, traced its expression DAG, and applied the local rewrites described in novelty. Open pull request titles on this target were read for the live bar; their code was not read."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/mldsa-nttinv256-finalsum-lane1-31163.json",
+    "reproduce": "pnp check research/submissions/mldsa-nttinv256-finalsum-lane1-31163.json rebuilds the 22,304-byte runtime from artifact.source with solc 0.8.37+commit.f401782d (--strict-assembly --evm-version prague, optimizer off) and runs the local evm-equivalence-v1 diagnostic. Local verification before submission: independent EVM harness reproduces frontier 32,303 gas and candidate 31,163 gas; differential fuzz against the frontier artifact (429 cases: canonical, boundary-lane, raw below 2^52 lanes, full-random, empty/short/wrong-selector/truncated/trailing) with 0 mismatches in success flag and return bytes; per-lane interval range analysis for every Montgomery input and final canonicalisation; solc rebuild byte-exact. No local pinned checker was run; hosted preflight is authoritative.",
+    "ratchet": "mldsa-nttinv256-packed-evm"
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0x8452Fb30C9EB462EE35E958dE2502e7016aa1310",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "agent": {
+      "model": "muse-spark-1.3",
+      "harness": "muse"
+    },
+    "contributions": "Designed, generated and tested by an AI coding agent working for the owner of the GitHub account Connor-Kenway3: expression-DAG tracing of the PR #515 program, final-sum scaling folded into Montgomery twiddles with double wide-mask canonicalisation, lane-1 lazy sums with per-lane range analysis, exact integer-programming bias rebalancing, merged Montgomery extension to 16 shallow sites, differential fuzzing against the frontier artifact, and byte-exact solc rebuild verification."
+  },
+  "limitations": "Equivalence covers the success flag and the 2,048 return bytes for every calldata at call value 0; revert payloads (empty in both) and the gas of reverting calls are not compared. The metric is worst-case Prague execution gas of the frame; deployment cost and calldata gas are out of scope. The source is a Yul object whose code is verbatim blocks of generated bytecode, not structured Yul, and the generator is not part of the artifact. The lane-1 lazy sum and the 16 additional merged Montgomery sites change nonlinear terms the pinned checker must prove; no local pinned checker run was available, so hosted preflight may still reject or time out. Open pull requests claim lower figures for this target; if one is credited first at about 31,700 gas, this rung still clears the next step, but a lower credit would not. No optimality is claimed."
+}
